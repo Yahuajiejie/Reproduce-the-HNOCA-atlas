@@ -5,6 +5,8 @@
 # ==============================================================================
 
 scanpy>=1.10.0
+# 避开 scipy>=1.17.0 中 C 重写 ARPACK (arnaud) 在 n*ncv > 2^31 时的 32 位整数溢出段错误 (scipy/scipy#26395)
+scipy>=1.11.0,<1.17.0
 scikit-misc>=0.3.1
 scikit-learn>=1.4.0
 # 避开 pynndescent>=0.7.0 返回 scipy csr_array 导致 scanpy._ind_dist_shortcut 调用 .getnnz(axis=1) 报错
