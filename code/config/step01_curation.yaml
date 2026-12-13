@@ -1,0 +1,220 @@
+# ==============================================================================
+# Step 1 配置文件: 人类神经类器官单细胞转录组元数据整理与特征空间统一
+# Corresponding Methods Section:
+#   "Metadata curation and harmonization of human neural organoid scRNA-seq datasets"
+# Reference:
+#   He et al., Nature 635, 690-697 (2024), doi:10.1038/s41586-024-08172-8
+# ==============================================================================
+
+project:
+  name: "HNOCA_Reproducibility"
+  step: "step01_metadata_curation"
+  methods_section: "Metadata curation and harmonization of human neural organoid scRNA-seq datasets"
+  reference_paper: "He et al., Nature 635, 690-697 (2024)"
+
+# 所有路径均相对于项目根目录（即 code/ 的上一级目录）
+paths:
+  raw_dir: "data/raw"
+  interim_dir: "data/interim/step01_curation"
+  results_dir: "results/step01_curation"
+  figures_dir: "results/step01_curation/figures"
+  logs_dir: "logs/step01_curation"
+
+# Zenodo 公开数据配置 (DOI: 10.5281/zenodo.11203684)
+# 注：也可在 CZ CELLxGENE Discover Census 中获取镜像：
+#     https://cellxgene.cziscience.com/collections/de379e5f-52d0-498c-9801-0f850823c847
+zenodo:
+  doi: "10.5281/zenodo.11203684"
+  record_id: "11203684"
+  api_url: "https://zenodo.org/api/records/11203684"
+  # 默认优先下载轻量化精简元数据版图谱；可在 CLI 中通过 --zenodo-files 指定其他文件或 ALL
+  default_files:
+    - "hnoca_cleanedmeta.h5ad"
+
+# Ensembl Release 104 人类基因组注释 (Methods: biotype in {'protein_coding', 'lncRNA'})
+ensembl:
+  release: 104
+  gtf_url: "https://ftp.ensembl.org/pub/release-104/gtf/homo_sapiens/Homo_sapiens.GRCh38.104.gtf.gz"
+  allowed_biotypes:
+    - "protein_coding"
+    - "lncRNA"
+  cache_filename: "ensembl_r104_protein_coding_lncrna.tsv"
+
+# 原文 Methods 与正文给出的参考基准指标，用于自动比对验证
+paper_benchmarks:
+  n_datasets: 36
+  # Methods 原文称 25 篇文献的 33 个数据集 + 3 个未发表数据集；正文/Fig.1a 统计为 26 篇文献 + 2 个未发表共 36 个数据集
+  n_publications_methods: 25
+  n_unpublished_methods: 3
+  n_protocols: 26
+  n_cells_approx: 1770000
+  n_genes_ensembl104: 36842
+  mean_gene_coverage_per_dataset: 0.50
+  age_days_min: 7
+  age_days_max: 450
+  n_batches: 396
+
+# 元数据整理与非适用子集过滤规则 (Methods Section 1)
+curation_rules:
+  # 六类需排除的非适用子集（在原始整合时剔除，在对 Zenodo 成品图谱做核验时用于交叉审计）
+  excluded_subsets:
+    disease_or_mutation:
+      description: "患病样本或携带疾病相关突变的样本 (refs. 14-16, 18, 19, 26)"
+      paper_refs: ["14", "15", "16", "18", "19", "26"]
+      fields: ["disease", "tissue_or_source", "bio_sample", "tech_sample"]
+      # 当 disease 字段存在且值不属于以下健康对照标签时，判定为患病/突变样本
+      healthy_allow_values:
+        - "normal"
+        - "healthy"
+        - "control"
+        - "wt"
+        - "wildtype"
+        - "wild-type"
+        - "ctrl"
+        - "none"
+        - "na"
+        - "nan"
+        - "unknown"
+        - ""
+      patterns:
+        - "\\bdisease\\b"
+        - "mutant"
+        - "mutation"
+        - "patient"
+        - "glioblastoma"
+        - "\\bgbm\\b"
+        - "alzheimer"
+        - "autism"
+        - "\\basd\\b"
+        - "schizophrenia"
+        - "fragile[_ -]?x"
+        - "\\bfxs\\b"
+        - "microcephaly"
+        - "heterotopia"
+        - "pitt[-_ ]?hopkins"
+        - "myotonic"
+        - "22q11"
+        - "\\bals\\b"
+    fused_organoids:
+      description: "融合类器官/组装体样本 (ref. 1)"
+      paper_refs: ["1"]
+      fields: ["protocol", "protocol_type", "tissue_or_source", "bio_sample", "tech_sample"]
+      patterns:
+        - "fused"
+        - "assembloid"
+        - "fusion"
+    primary_fetal:
+      description: "原代胎儿脑组织样本，非体外类器官 (refs. 10, 23)"
+      paper_refs: ["10", "23"]
+      fields: ["tissue_or_source", "protocol", "protocol_type", "bio_sample", "tech_sample"]
+      patterns:
+        - "\\bprimary\\b"
+        - "\\bfetal\\b"
+        - "\\bfoetal\\b"
+        - "in[_ ]vivo"
+        - "\\bgw\\d+"
+    hormone_treated:
+      description: "激素处理样本 (ref. 22)"
+      paper_refs: ["22"]
+      fields: ["protocol", "tissue_or_source", "bio_sample", "tech_sample"]
+      patterns:
+        - "hormone"
+        - "androgen"
+        - "\\bdht\\b"
+        - "testosterone"
+        - "estradiol"
+        - "progesterone"
+    pre_neural_induction:
+      description: "神经诱导前样本，如未分化 PSC/iPSC/EB (refs. 3, 20)"
+      paper_refs: ["3", "20"]
+      fields: ["protocol", "tissue_or_source", "bio_sample", "tech_sample"]
+      patterns:
+        - "pre[-_ ]?induction"
+        - "before neural induction"
+        - "embryoid[_ ]body"
+        - "\\beb\\b"
+        - "undifferentiated"
+    share_seq:
+      description: "SHARE-seq 多组学技术数据 (ref. 23)"
+      paper_refs: ["23"]
+      fields: ["assay", "tech_sample", "bio_sample"]
+      patterns:
+        - "share[-_ ]?seq"
+
+  # 标准化字段别名映射（按优先级顺序自动识别不同数据集/版本中的 obs 列名）
+  column_aliases:
+    dataset_id:
+      - "id"
+      - "dataset"
+      - "dataset_id"
+      - "study"
+      - "batch_study"
+      - "publication"
+    publication:
+      - "publication"
+      - "paper"
+      - "reference"
+      - "author_year"
+      - "publication_year"
+      - "id"
+    bio_sample:
+      - "bio_sample"
+      - "sample"
+      - "donor_id"
+      - "biosample"
+      - "orig.ident"
+      - "sample_id"
+    tech_sample:
+      - "tech_sample"
+      - "technical_replicate"
+      - "batch"
+      - "library_id"
+      - "tech_rep"
+    organoid_age_days:
+      - "organoid_age_days"
+      - "age_days"
+      - "age"
+      - "development_stage_days"
+      - "days_in_culture"
+    assay:
+      - "assay_sc"
+      - "assay"
+      - "scRNA_seq_method"
+      - "sequencing_method"
+      - "chemistry"
+      - "assay_type"
+    protocol:
+      - "differentiation_protocol"
+      - "protocol"
+      - "organoid_protocol"
+      - "protocol_id"
+      - "assay_differentiation"
+    protocol_type:
+      - "protocol_type"
+      - "guided"
+      - "differentiation_type"
+      - "guidance"
+      - "is_guided"
+    disease:
+      - "disease"
+      - "disease_status"
+      - "condition"
+      - "mutation"
+    cell_line:
+      - "cell_line"
+      - "line"
+      - "cell_line_id"
+    tissue_or_source:
+      - "tissue"
+      - "sample_type"
+      - "origin"
+      - "organoid_type"
+      - "tissue_type"
+
+# 流式审计与绘图参数
+audit:
+  # 流式读取大矩阵时每次处理的行数（50,000 行约占数十 MB 内存，适配 Windows 常规内存）
+  chunk_size: 50000
+  random_seed: 42
+  # 文献 Methods Section 6 使用的培养时间分箱，用于探索性分布对照
+  age_bins_paper: [0, 15, 30, 60, 90, 120, 150, 450]

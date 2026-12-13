@@ -1,0 +1,31 @@
+"""
+公用工具模块 (`code.utils`)
+==========================
+
+提供跨平台（重点适配 Windows）的路径解析、YAML 配置加载、双通道日志、
+JSON/Markdown 安全读写，以及 Step 1 元数据与特征空间质控可视化功能。
+"""
+
+from .io_utils import (
+    get_project_root,
+    load_yaml_config,
+    resolve_project_paths,
+    save_json,
+    save_markdown,
+    setup_logger,
+)
+from .plotting_step01 import (
+    plot_curation_diagnostics,
+    plot_fig1b_metadata_overview,
+)
+
+__all__ = [
+    "get_project_root",
+    "load_yaml_config",
+    "resolve_project_paths",
+    "setup_logger",
+    "save_json",
+    "save_markdown",
+    "plot_fig1b_metadata_overview",
+    "plot_curation_diagnostics",
+]
