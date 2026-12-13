@@ -811,10 +811,10 @@ def extract_hvg_and_lognorm_streaming(
                 del ds_nz
             out_cursor += n_sub
 
-            row_offset_x, nnz_offset_x = _append_csr_chunk_to_h(
+            row_offset_x, nnz_offset_x = _append_csr_chunk_to_h5(
                 x_grp, x_indptr_full, row_offset_x, nnz_offset_x, hvg_ind_i32, lognorm_data, sub_hvg.indptr
             )
-            row_offset_c, nnz_offset_c = _append_csr_chunk_to_h(
+            row_offset_c, nnz_offset_c = _append_csr_chunk_to_h5(
                 c_grp, c_indptr_full, row_offset_c, nnz_offset_c, hvg_ind_i32, counts_data, sub_hvg.indptr
             )
 
