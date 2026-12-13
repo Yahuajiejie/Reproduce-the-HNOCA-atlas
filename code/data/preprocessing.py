@@ -440,6 +440,7 @@ def compute_hvg_seurat_v3_streaming(
     batch_n_cells: np.ndarray,
     row_active_mask: np.ndarray | None = None,
     n_top_genes: int = 3000,
+    flavor: str = "seurat_v3",
     span: float = 0.3,
     chunk_size: int = 25000,
     logger: logging.Logger | None = None,
@@ -606,10 +607,21 @@ def compute_hvg_seurat_v3_streaming(
     if "gene_symbol" in var.columns:
         hvg_df["gene_symbol"] = var["gene_symbol"].astype(str).to_numpy()
 
-    # 排序准则: highly_variable_nbatches 降序 -> highly_variable_rank 升序 -> variances_norm 降序
+    # 排序准则严格区分 Scanpy 两种 flavor（PR #2792）：
+    # - seurat_v3 (Scanpy v1.9.3 原文所用): 先按跨批次中位秩 highly_variable_rank 升序，再用 highly_variable_nbatches 降序打破并列；
+    # - seurat_v3_paper: 先按检出批次数 highly_variable_nbatches 降序，再用 highly_variable_rank 升序。
+    if flavor == "seurat_v3":
+        sort_cols = ["highly_variable_rank", "highly_variable_nbatches", "variances_norm"]
+        sort_asc = [True, False, False]
+    elif flavor == "seurat_v3_paper":
+        sort_cols = ["highly_variable_nbatches", "highly_variable_rank", "variances_norm"]
+        sort_asc = [False, True, False]
+    else:
+        raise ValueError(f"不支持的 Seurat v3 HVG flavor: '{flavor}'（仅支持 'seurat_v3' 或 'seurat_v3_paper'）")
+
     sorted_df = hvg_df.sort_values(
-        by=["highly_variable_nbatches", "highly_variable_rank", "variances_norm"],
-        ascending=[False, True, False],
+        by=sort_cols,
+        ascending=sort_asc,
         na_position="last",
     )
     top_gene_indices = sorted_df.head(n_top_genes)["gene_index"].to_numpy()
@@ -617,6 +629,7 @@ def compute_hvg_seurat_v3_streaming(
     hvg_df.iloc[top_gene_indices, hvg_df.columns.get_loc("highly_variable")] = True
 
     hvg_stats: dict[str, Any] = {
+        "flavor": flavor,
         "n_top_genes_requested": int(n_top_genes),
         "n_hvg_selected": int(hvg_df["highly_variable"].sum()),
         "n_valid_batches": n_valid_batches,
@@ -1307,6 +1320,7 @@ def run_step02_qc_and_hvg(
         batch_n_cells=batch_n_cells,
         row_active_mask=active_mask,
         n_top_genes=int(hvg_cfg.get("n_top_genes", 3000)),
+        flavor=str(hvg_cfg.get("flavor", "seurat_v3")),
         span=float(hvg_cfg.get("loess_span", 0.3)),
         chunk_size=chunk_size,
         logger=logger,
