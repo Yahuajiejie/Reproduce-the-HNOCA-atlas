@@ -1,0 +1,84 @@
+# ==============================================================================
+# Step 2 配置文件: HNOCA 单细胞转录组预处理、高变基因筛选、PCA、kNN、UMAP 与 Leiden 聚类
+# Corresponding Methods Section:
+#   "Preprocessing of the HNOCA scRNA-seq data"
+# Reference:
+#   He et al., Nature 635, 690-697 (2024), doi:10.1038/s41586-024-08172-8
+# ==============================================================================
+
+project:
+  name: "HNOCA_Reproducibility"
+  step: "step02_preprocessing"
+  methods_section: "Preprocessing of the HNOCA scRNA-seq data"
+  reference_paper: "He et al., Nature 635, 690-697 (2024)"
+
+# 所有相对路径均基于项目根目录 (GenomeAnalysis/)
+paths:
+  input_h5ad: "data/raw/hnoca_cleanedmeta.h5ad"
+  interim_dir: "data/interim/step02_preprocessing"
+  results_dir: "results/step02_preprocessing"
+  figures_dir: "results/step02_preprocessing/figures"
+  logs_dir: "logs/step02_preprocessing"
+  hvg_output_h5ad: "data/interim/step02_preprocessing/hnoca_step02_hvg3000.h5ad"
+
+# Step 1 审计确认的 hnoca_cleanedmeta.h5ad 精确列名
+columns:
+  dataset_id: "id"
+  publication: "publication"
+  bio_sample: "bio_sample"
+  tech_sample: "tech_sample"
+  batch: "batch"
+  assay: "assay_sc"
+  protocol: "assay_differentiation"
+  protocol_type: "assay_type_differentiation"
+  age: "organoid_age_days"
+  annot_level_1: "annot_level_1"
+  annot_level_2: "annot_level_2"
+  var_mt: "mt"
+  var_gene_length: "gene_length"
+  var_hvg: "highly_variable"
+
+# 质量控制参数 (Methods Section 2)
+qc:
+  # Step 1 已验证: layers/counts_lengthnorm 为 Smart-seq2 长度归一化后的非负原始计数，
+  # 而 /X 为 log1p(CPM) 归一化结果
+  counts_layer: "layers/counts_lengthnorm"
+  lognorm_matrix: "X"
+  min_genes: 200
+  zscore_threshold: 1.96
+  v3_assay_value: "10x 3' v3"
+  v3_min_cells: 500
+  smartseq2_assay_value: "Smart-seq2"
+  # 重要说明：hnoca_cleanedmeta.h5ad 为作者执行过一次 QC 过滤后的 1,770,578 细胞图谱。
+  # 默认 false 仅审计/统计各类 QC 阈值并将细胞数保持在 1,770,578（避免对已裁剪尾部再二次砍掉 2.5% 正常分布细胞）；
+  # 若输入为未经 QC 的原始拼装数据时，请在命令行传入 --apply-qc-filter 启用硬剔除。
+  apply_secondary_qc_filter: false
+
+# 归一化参数 (Methods Section 2: target_sum = 1,000,000, natural log1p)
+normalization:
+  target_sum: 1000000.0
+  verify_sample_cells: 5000
+
+# 批次感知高变基因筛选参数 (Methods Section 2: Seurat v3, batch_key = 'bio_sample')
+hvg:
+  n_top_genes: 3000
+  flavor: "seurat_v3"
+  batch_key: "bio_sample"
+  loess_span: 0.3
+  paper_mean_hvg_coverage: 0.72
+
+# 非整合降维、邻接图、UMAP 与双分辨率聚类参数 (Methods Section 2)
+embedding:
+  n_pcs: 50
+  pca_svd_solver: "arpack"
+  n_neighbors: 30
+  neighbors_metric: "cosine"
+  leiden_coarse_resolution: 1.0
+  leiden_fine_resolution: 80.0
+  leiden_flavor: "igraph"
+  leiden_n_iterations: 2
+  random_seed: 42
+
+# 面向 WSL / Ubuntu 40 GB RAM 限制的流式分块配置
+streaming:
+  chunk_size: 25000

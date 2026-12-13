@@ -1,0 +1,13 @@
+# ==============================================================================
+# Step 2 依赖清单 (WSL / Ubuntu Linux, Python 3.11)
+# 包含 Scanpy 预处理、Seurat v3 HVG LOESS 拟合、稀疏 PCA、PyNNDescent、UMAP 与 igraph Leiden
+# 对应原文献指定核心版本参考: scanpy==1.9.3 (兼容现代 >=1.10.0)
+# ==============================================================================
+
+scanpy>=1.10.0
+scikit-misc>=0.3.1
+scikit-learn>=1.4.0
+pynndescent>=0.5.12
+umap-learn>=0.5.6
+igraph>=0.11.4
+leidenalg>=0.10.2

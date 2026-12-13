@@ -7,7 +7,7 @@
 | 步骤目录 | 对应论文 Methods 小节 | 状态 |
 | :--- | :--- | :--- |
 | `step01_metadata_curation/` | *Metadata curation and harmonization of human neural organoid scRNA-seq datasets* | **已完成** |
-| `step02_preprocessing/` *(规划中)* | *Preprocessing of the HNOCA scRNA-seq data* | 待开始 |
+| `step02_preprocessing/` | *Preprocessing of the HNOCA scRNA-seq data* | **已完成** |
 | `step03_snapseed_annotation/` *(规划中)* | *Hierarchical auto-annotation with snapseed* | 待开始 |
 | `step04_scpoli_integration/` *(规划中)* | *Label-aware data integration with scPoli* & *Benchmark of data integration methods* | 待开始 |
 | `step05_pseudotime/` *(规划中)* | *Pseudotime inference* | 待开始 |
