@@ -125,7 +125,7 @@ def plot_fig1b_metadata_overview(
     if "assay" not in df.columns:
         df["assay"] = "Unknown"
     else:
-        df["assay"] = df["assay"].fillna("Unknown").astype(str)
+        df["assay"] = df["assay"].astype("string").fillna("Unknown").astype(str)
 
     if "organoid_age_days" in df.columns:
         df["age_num"] = pd.to_numeric(df["organoid_age_days"], errors="coerce")

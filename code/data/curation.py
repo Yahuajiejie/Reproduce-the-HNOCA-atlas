@@ -109,7 +109,7 @@ def detect_var_ensembl_ids(var: pd.DataFrame) -> tuple[pd.Series, str]:
         ),
     )
     for col in priority_cols:
-        col_vals = var[col].fillna("").astype(str).str.strip()
+        col_vals = var[col].astype("string").fillna("").str.strip()
         if len(col_vals) > 0 and col_vals.str.match(_RE_ENSEMBL_ID).mean() >= 0.5:
             cleaned = pd.Series(col_vals.to_numpy(), index=var.index).str.split(".").str[0].str.upper()
             return cleaned, f"var['{col}']"
@@ -166,25 +166,41 @@ def standardize_metadata(
             if canonical == "organoid_age_days":
                 std_df[canonical] = _parse_numeric_age_days(col_series)
             else:
-                std_df[canonical] = col_series.astype(str).replace(
-                    {"nan": np.nan, "NaN": np.nan, "None": np.nan, "<NA>": np.nan}
+                col_str = col_series.astype("string")
+                is_null = col_str.isna() | col_str.isin(["nan", "NaN", "None", "<NA>"])
+                std_df[canonical] = pd.Series(
+                    np.where(is_null.to_numpy(), np.nan, col_str.fillna("").to_numpy(dtype=object)),
+                    index=obs.index,
+                    dtype=object,
                 )
         else:
-            std_df[canonical] = np.nan
+            if canonical == "organoid_age_days":
+                std_df[canonical] = np.nan
+            else:
+                std_df[canonical] = pd.Series(np.nan, index=obs.index, dtype=object)
 
         if canonical in defaults and defaults[canonical] is not None:
-            fill_val = float(defaults[canonical]) if canonical == "organoid_age_days" else str(defaults[canonical])
-            std_df[canonical] = std_df[canonical].fillna(fill_val)
+            if canonical == "organoid_age_days":
+                std_df[canonical] = pd.to_numeric(std_df[canonical], errors="coerce").fillna(
+                    float(defaults[canonical])
+                )
+            else:
+                cur = std_df[canonical]
+                std_df[canonical] = pd.Series(
+                    np.where(cur.isna().to_numpy(), str(defaults[canonical]), cur.to_numpy(dtype=object)),
+                    index=obs.index,
+                    dtype=object,
+                )
 
-    # 若 bio_sample 缺失而 tech_sample 存在，保留占位说明；避免盲目覆盖有效信息
+    # 若 dataset_id 缺失而 publication 存在，则回退使用 publication
     if std_df["dataset_id"].isna().all() and "publication" in std_df and not std_df["publication"].isna().all():
         std_df["dataset_id"] = std_df["publication"]
 
     # 按 Methods Section 4 定义构建批次协变量: id + bio_sample + tech_sample
-    id_part = std_df["dataset_id"].fillna("NA").astype(str)
-    bio_part = std_df["bio_sample"].fillna("NA").astype(str)
-    tech_part = std_df["tech_sample"].fillna("NA").astype(str)
-    std_df["batch_covariate"] = id_part + "__" + bio_part + "__" + tech_part
+    id_part = std_df["dataset_id"].astype("string").fillna("NA")
+    bio_part = std_df["bio_sample"].astype("string").fillna("NA")
+    tech_part = std_df["tech_sample"].astype("string").fillna("NA")
+    std_df["batch_covariate"] = (id_part + "__" + bio_part + "__" + tech_part).astype(object)
 
     return std_df, resolved
 
@@ -646,10 +662,10 @@ def compute_per_dataset_gene_coverage_streaming(
     - 按 `chunk_size` 切片读取 HDF5 底层 `indices`/`data`，绝不一次性把数 GB 表达矩阵读入 RAM。
     """
     path = Path(h5ad_path)
-    ds_series = pd.Series(dataset_labels).fillna("Unknown").astype(str)
+    ds_series = pd.Series(dataset_labels, dtype="string").fillna("Unknown").astype(str)
     ds_cat = pd.Categorical(ds_series)
     ds_names = [str(x) for x in ds_cat.categories]
-    ds_codes = ds_cat.codes.to_numpy(dtype=np.int32)
+    ds_codes = np.asarray(ds_cat.codes, dtype=np.int32)
     n_datasets = len(ds_names)
     ds_cell_counts = np.bincount(ds_codes, minlength=n_datasets)
 
@@ -976,7 +992,7 @@ def audit_and_harmonize_zenodo_h5ad(
     cov_df = pd.DataFrame()
     gene_cov_summary: dict[str, Any] = {"matrix_key_scanned": selected_matrix}
     if selected_matrix is not None:
-        ds_labels = std_obs["dataset_id"].fillna("Unknown").astype(str).to_numpy()
+        ds_labels = std_obs["dataset_id"].astype("string").fillna("Unknown").astype(str).to_numpy()
         cov_df = compute_per_dataset_gene_coverage_streaming(
             h5ad_path=path,
             dataset_labels=ds_labels,
@@ -995,11 +1011,15 @@ def audit_and_harmonize_zenodo_h5ad(
 
     # 聚合形成样本级 (sample_summary) 与数据集级 (dataset_summary) 统计表
     work_df = std_obs.copy()
-    work_df["dataset_id"] = work_df["dataset_id"].fillna("Unknown").astype(str)
+    work_df["dataset_id"] = work_df["dataset_id"].astype("string").fillna("Unknown").astype(str)
     if work_df["bio_sample"].isna().all():
-        work_df["bio_sample_eff"] = work_df["tech_sample"].fillna(work_df["dataset_id"]).astype(str)
+        work_df["bio_sample_eff"] = (
+            work_df["tech_sample"].astype("string").fillna(work_df["dataset_id"].astype("string")).astype(str)
+        )
     else:
-        work_df["bio_sample_eff"] = work_df["bio_sample"].fillna(work_df["dataset_id"]).astype(str)
+        work_df["bio_sample_eff"] = (
+            work_df["bio_sample"].astype("string").fillna(work_df["dataset_id"].astype("string")).astype(str)
+        )
 
     sample_df = (
         work_df.groupby(["dataset_id", "bio_sample_eff"], observed=True, dropna=False)
