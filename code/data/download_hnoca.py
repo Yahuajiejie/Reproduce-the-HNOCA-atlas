@@ -16,6 +16,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+import shutil
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -145,18 +147,95 @@ def _parse_total_from_content_range(content_range: str | None) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def _download_with_aria2(
+    url: str,
+    part_path: Path,
+    connections: int = 8,
+    logger: logging.Logger | None = None,
+) -> bool:
+    """
+    若系统已安装 `aria2c`，优先使用多线程断点续传下载至 `part_path`。
+    自动继承 WSL/Linux 环境中的 `http_proxy` / `https_proxy` / `all_proxy`。
+    """
+    aria2_bin = shutil.which("aria2c")
+    if not aria2_bin:
+        return False
+
+    cmd = [
+        aria2_bin,
+        "--continue=true",
+        "--allow-overwrite=true",
+        "--auto-file-renaming=false",
+        f"--max-connection-per-server={connections}",
+        f"--split={connections}",
+        "--min-split-size=8M",
+        "--file-allocation=none",
+        "--max-tries=5",
+        "--retry-wait=3",
+        "--connect-timeout=30",
+        "--timeout=180",
+        "--summary-interval=10",
+        f"--header=User-Agent: {DEFAULT_HEADERS['User-Agent']}",
+        f"--dir={part_path.parent}",
+        f"--out={part_path.name}",
+        url,
+    ]
+    if logger:
+        logger.info("检测到 `aria2c`，启动 %d 线程加速下载 %s ...", connections, part_path.name)
+
+    try:
+        proc = subprocess.run(cmd, check=False)
+        if proc.returncode == 0 and part_path.exists():
+            return True
+        if logger:
+            logger.warning("aria2c 退出码 %d，将自动回退至 Python requests 断点续传。", proc.returncode)
+        return False
+    except OSError as exc:
+        if logger:
+            logger.warning("调用 aria2c 失败 (%s)，将回退至 Python requests 断点续传。", exc)
+        return False
+
+
+def _verify_and_promote_part(
+    part_path: Path,
+    dest: Path,
+    expected_md5: str | None = None,
+    expected_size: int | None = None,
+    logger: logging.Logger | None = None,
+) -> Path:
+    """校验 `.part` 临时文件完整性并原子替换至最终路径。"""
+    if expected_md5:
+        if logger:
+            logger.info("下载完成，正在校验 MD5: %s", dest.name)
+        actual_md5 = compute_md5(part_path)
+        if actual_md5.lower() != expected_md5.lower():
+            part_path.unlink(missing_ok=True)
+            raise IOError(f"MD5 校验失败: 实际 {actual_md5} != 预期 {expected_md5}")
+    elif expected_size is not None and part_path.stat().st_size != expected_size:
+        actual_size = part_path.stat().st_size
+        part_path.unlink(missing_ok=True)
+        raise IOError(f"文件字节数不一致: 实际 {actual_size} != 预期 {expected_size}")
+
+    part_path.replace(dest)
+    if logger:
+        logger.info("文件已就绪: %s (%.2f MB)", dest, dest.stat().st_size / (1024**2))
+    return dest
+
+
 def download_file_resumable(
     url: str,
     dest_path: Path | str,
     expected_md5: str | None = None,
     expected_size: int | None = None,
-    chunk_size: int = 8 * 1024 * 1024,
+    chunk_size: int = 256 * 1024,
     max_retries: int = 5,
-    timeout: int = 60,
+    timeout: int | tuple[int, int] = (30, 180),
+    prefer_aria2: bool = True,
+    aria2_connections: int = 8,
     logger: logging.Logger | None = None,
 ) -> Path:
     """
-    支持 HTTP Range 断点续传与 MD5 校验的文件下载器。
+    支持 HTTP Range 断点续传与 MD5 校验的文件下载器（若安装 `aria2c` 则优先多线程加速）。
 
     Parameters
     ----------
@@ -169,11 +248,15 @@ def download_file_resumable(
     expected_size : int | None
         预期字节数。
     chunk_size : int
-        流式读取分块大小（默认 8 MB）。
+        requests 流式读取分块大小（默认 256 KB，避免弱网下 tqdm 长时间卡顿）。
     max_retries : int
         最大重试次数。
-    timeout : int
-        网络读写超时秒数。
+    timeout : int | tuple[int, int]
+        网络连接与读取超时秒数，默认 `(30, 180)`。
+    prefer_aria2 : bool
+        若系统存在 `aria2c` 是否优先调用多线程下载。
+    aria2_connections : int
+        `aria2c` 并发连接数（默认 8）。
     logger : logging.Logger | None
         日志记录器。
 
@@ -190,7 +273,7 @@ def download_file_resumable(
         if expected_md5:
             if logger:
                 logger.info("检测到已存在文件 %s，正在验证 MD5...", dest.name)
-            actual_md5 = compute_md5(dest, chunk_size=chunk_size)
+            actual_md5 = compute_md5(dest)
             if actual_md5.lower() == expected_md5.lower():
                 if logger:
                     logger.info("MD5 校验通过，跳过下载: %s", dest)
@@ -213,6 +296,22 @@ def download_file_resumable(
             return dest
 
     part_path = dest.with_name(dest.name + ".part")
+
+    # 2. 优先尝试 aria2c 多线程断点续传（对 Zenodo 大文件极有帮助）
+    if prefer_aria2 and _download_with_aria2(url, part_path, connections=aria2_connections, logger=logger):
+        try:
+            return _verify_and_promote_part(
+                part_path=part_path,
+                dest=dest,
+                expected_md5=expected_md5,
+                expected_size=expected_size,
+                logger=logger,
+            )
+        except OSError as exc:
+            if logger:
+                logger.warning("aria2c 下载结果校验失败 (%s)，回退至 Python requests 重试。", exc)
+
+    # 3. 回退至 Python requests 分块断点续传循环
     last_error: Exception | None = None
 
     for attempt in range(1, max_retries + 1):
@@ -234,9 +333,15 @@ def download_file_resumable(
                     logger.info("开始下载 %s (第 %d/%d 次)...", dest.name, attempt, max_retries)
 
             with requests.get(url, headers=headers, stream=True, timeout=timeout) as resp:
-                # 416 通常意味着 .part 文件已达到或超出服务端文件大小
+                # 416 通常意味着 .part 文件已达到服务端完整文件大小
                 if resp.status_code == 416 and expected_size is not None and existing_bytes == expected_size:
-                    break
+                    return _verify_and_promote_part(
+                        part_path=part_path,
+                        dest=dest,
+                        expected_md5=expected_md5,
+                        expected_size=expected_size,
+                        logger=logger,
+                    )
 
                 resp.raise_for_status()
 
@@ -268,26 +373,13 @@ def download_file_resumable(
                             pbar.update(len(chunk))
 
             # 注意：上述 with 块已结束，写文件句柄已完全刷盘并释放
-            if expected_md5:
-                if logger:
-                    logger.info("下载完成，正在校验 MD5: %s", dest.name)
-                actual_md5 = compute_md5(part_path, chunk_size=chunk_size)
-                if actual_md5.lower() != expected_md5.lower():
-                    part_path.unlink(missing_ok=True)
-                    raise IOError(
-                        f"MD5 校验失败: 实际 {actual_md5} != 预期 {expected_md5}"
-                    )
-            elif expected_size is not None and part_path.stat().st_size != expected_size:
-                actual_size = part_path.stat().st_size
-                part_path.unlink(missing_ok=True)
-                raise IOError(
-                    f"文件字节数不一致: 实际 {actual_size} != 预期 {expected_size}"
-                )
-
-            part_path.replace(dest)
-            if logger:
-                logger.info("文件已就绪: %s (%.2f MB)", dest, dest.stat().st_size / (1024**2))
-            return dest
+            return _verify_and_promote_part(
+                part_path=part_path,
+                dest=dest,
+                expected_md5=expected_md5,
+                expected_size=expected_size,
+                logger=logger,
+            )
 
         except (requests.RequestException, OSError) as exc:
             last_error = exc
