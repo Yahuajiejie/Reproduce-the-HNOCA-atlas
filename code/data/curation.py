@@ -13,7 +13,7 @@ Step 1 元数据整理、子集过滤与特征空间统一模块 (`curation.py`)
      对缺失基因执行零计数填充（绝不稠密化），最后拼接形成单个 `AnnData` 对象。
 2. **Part B — 公开整合图谱流式核验流 (`audit_and_harmonize_zenodo_h5ad`)**：
    - 使用 `h5py` 只读探测 `.h5ad` 的 `X` / `layers` / `raw` 结构与数值分布（原始计数 vs 对数归一化）；
-   - 使用 `anndata.read_h5ad(..., backed="r")` 仅提取 `obs` 与 `var` 表并立即关闭句柄，确保 HDF5 资源干净释放；
+   - 通过 `h5py` + `anndata.io.read_elem` 仅从磁盘读取 `/obs` 与 `/var` 元数据表（完全跳过体量巨大的 `/X` 与 `/layers/*`，避免几十 GB 矩阵加载导致 OOM）；
    - 按分块流式扫描大型稀疏矩阵 (`csr_matrix` / `csc_matrix`)，精确统计各数据集的基因报告率（对照论文 50% of 36,842 genes）；
    - 核验 6 类排除规则是否确已在发布版中剔除干净；
    - 产出 `metadata_harmonized.parquet`、样本/数据集汇总表、`step01_audit_report.md` 及 Fig. 1b 复现图。
@@ -31,6 +31,7 @@ import h5py
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
+from tqdm import tqdm
 
 from code.utils.io_utils import save_json, save_markdown
 from code.utils.plotting_step01 import (
@@ -622,6 +623,25 @@ def inspect_h5ad_structure(h5ad_path: Path | str) -> dict[str, Any]:
     }
 
 
+def _read_h5ad_obs_var(h5ad_path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    仅从 `.h5ad` 中读取 `/obs` 与 `/var` DataFrame，完全跳过 `/X`、`/layers/*` 与 `/raw`。
+
+    原因：`anndata.read_h5ad(..., backed="r")` 虽不加载 `/X`，但仍会尝试将全部 `/layers/*`
+    （例如数十 GB 的 `counts_lengthnorm` 稀疏矩阵）一次性读入内存；改用 `read_elem` 按节点
+    读取可将内存占用从 >30 GiB 降至 <500 MB。
+    """
+    try:
+        from anndata.io import read_elem  # anndata >= 0.10.x
+    except ImportError:
+        from anndata.experimental import read_elem  # 旧版 anndata 回退路径
+
+    with h5py.File(h5ad_path, "r") as h5f:
+        obs = read_elem(h5f["obs"])
+        var = read_elem(h5f["var"])
+    return obs, var
+
+
 def _select_matrix_key_for_scan(structure: dict[str, Any], n_obs: int, user_key: str | None = None) -> str | None:
     """自动选择最适合统计基因检出覆盖率的表达矩阵节点（优先原始 counts 层）。"""
     matrices = structure.get("matrices", {})
@@ -632,7 +652,7 @@ def _select_matrix_key_for_scan(structure: dict[str, Any], n_obs: int, user_key:
             raise KeyError(f"指定的 matrix_key `{user_key}` 不存在，可用矩阵: {list(matrices.keys())}")
         return user_key
 
-    for preferred in ["layers/counts", "layers/raw_counts", "layers/raw"]:
+    for preferred in ["layers/counts", "layers/raw_counts", "layers/counts_lengthnorm", "layers/raw"]:
         if preferred in matrices:
             return preferred
 
@@ -690,7 +710,11 @@ def compute_per_dataset_gene_coverage_streaming(
             if encoding == "csr_matrix":
                 if logger:
                     logger.info("流式扫描 CSR 矩阵 `%s` (%d × %d, chunk=%d)...", matrix_key, n_cells, n_genes, chunk_size)
-                for start in range(0, n_cells, chunk_size):
+                for start in tqdm(
+                    range(0, n_cells, chunk_size),
+                    desc=f"Scanning {matrix_key}",
+                    unit="chunk",
+                ):
                     end = min(start + chunk_size, n_cells)
                     ptr_s, ptr_e = int(indptr[start]), int(indptr[end])
                     if ptr_e <= ptr_s:
@@ -699,16 +723,21 @@ def compute_per_dataset_gene_coverage_streaming(
                     c_indices = np.asarray(indices_ds[ptr_s:ptr_e], dtype=np.int32)
                     c_data = np.asarray(data_ds[ptr_s:ptr_e])
                     pos = c_data > 0
-                    if not pos.any():
-                        continue
-                    row_lens = np.diff(c_indptr)
-                    row_ds = np.repeat(ds_codes[start:end], row_lens)
-                    detected[row_ds[pos], c_indices[pos]] = True
+                    if pos.any():
+                        row_lens = np.diff(c_indptr)
+                        row_ds = np.repeat(ds_codes[start:end], row_lens)
+                        detected[row_ds[pos], c_indices[pos]] = True
+                        del row_lens, row_ds
+                    del c_indptr, c_indices, c_data, pos
             else:
                 col_chunk = max(1000, min(n_genes, max(1, chunk_size // 10)))
                 if logger:
                     logger.info("流式扫描 CSC 矩阵 `%s` (%d × %d, col_chunk=%d)...", matrix_key, n_cells, n_genes, col_chunk)
-                for g_start in range(0, n_genes, col_chunk):
+                for g_start in tqdm(
+                    range(0, n_genes, col_chunk),
+                    desc=f"Scanning {matrix_key}",
+                    unit="chunk",
+                ):
                     g_end = min(g_start + col_chunk, n_genes)
                     ptr_s, ptr_e = int(indptr[g_start]), int(indptr[g_end])
                     if ptr_e <= ptr_s:
@@ -717,11 +746,12 @@ def compute_per_dataset_gene_coverage_streaming(
                     c_indices = np.asarray(indices_ds[ptr_s:ptr_e], dtype=np.int32)
                     c_data = np.asarray(data_ds[ptr_s:ptr_e])
                     pos = c_data > 0
-                    if not pos.any():
-                        continue
-                    col_lens = np.diff(c_indptr)
-                    col_genes = np.repeat(np.arange(g_start, g_end, dtype=np.int32), col_lens)
-                    detected[ds_codes[c_indices[pos]], col_genes[pos]] = True
+                    if pos.any():
+                        col_lens = np.diff(c_indptr)
+                        col_genes = np.repeat(np.arange(g_start, g_end, dtype=np.int32), col_lens)
+                        detected[ds_codes[c_indices[pos]], col_genes[pos]] = True
+                        del col_lens, col_genes
+                    del c_indptr, c_indices, c_data, pos
 
         elif isinstance(node, h5py.Dataset):
             n_cells, n_genes = int(node.shape[0]), int(node.shape[1])
@@ -730,12 +760,17 @@ def compute_per_dataset_gene_coverage_streaming(
             detected = np.zeros((n_datasets, n_genes), dtype=bool)
             if logger:
                 logger.info("流式扫描稠密矩阵 `%s` (%d × %d, chunk=%d)...", matrix_key, n_cells, n_genes, chunk_size)
-            for start in range(0, n_cells, chunk_size):
+            for start in tqdm(
+                range(0, n_cells, chunk_size),
+                desc=f"Scanning {matrix_key}",
+                unit="chunk",
+            ):
                 end = min(start + chunk_size, n_cells)
                 block = np.asarray(node[start:end, :]) > 0
                 block_ds = ds_codes[start:end]
                 for d_idx in np.unique(block_ds):
                     detected[d_idx] |= np.any(block[block_ds == d_idx], axis=0)
+                del block, block_ds
         else:
             raise TypeError(f"不支持的矩阵存储格式 `{encoding}` 于节点 `{matrix_key}`。")
 
@@ -911,15 +946,8 @@ def audit_and_harmonize_zenodo_h5ad(
     structure = inspect_h5ad_structure(path)
 
     if logger:
-        logger.info("Step 1.2: 以 backed='r' 模式加载 obs/var 元数据表...")
-    adata_backed = ad.read_h5ad(path, backed="r")
-    try:
-        obs = adata_backed.obs.copy()
-        var = adata_backed.var.copy()
-    finally:
-        # 显式关闭底层 HDF5 文件句柄，干净释放系统文件描述符
-        if getattr(adata_backed, "file", None) is not None:
-            adata_backed.file.close()
+        logger.info("Step 1.2: 通过 h5py + read_elem 仅加载 obs/var 元数据表（跳过大型 layers）...")
+    obs, var = _read_h5ad_obs_var(path)
 
     curation_cfg = config.get("curation_rules", {})
     column_aliases = curation_cfg.get("column_aliases", {})

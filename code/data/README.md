@@ -13,8 +13,8 @@
 
 ## 技术亮点与助教核查要点
 
-1. **避免大文件内存溢出 (OOM)**：177 万细胞 × 3.68 万基因若转为稠密矩阵将超过 240 GB RAM。本模块采用：
+1. **避免大文件内存溢出 (OOM)**：177 万细胞 × 3.68 万基因（含近 39.2 亿非零元素的 `layers`）若整表加载将瞬间耗尽数十 GB 内存。本模块采用：
    - 特征对齐时构造稀疏投影矩阵 $X_{\text{aligned}} = X_{\text{src}} P$，全程维持 `csr_matrix`；
-   - 审计公开图谱时通过 `h5py` 分块读取 CSR/CSC 的 `indptr`/`indices`/`data` 数组与 `anndata(..., backed="r")` 模式，峰值内存仅数百 MB，可在常规 WSL / Ubuntu 内存限制下稳定跑通。
-2. **文件句柄与下载原子性安全**：读取 `backed="r"` 对象时通过 `try...finally` 立即关闭底层 HDF5 句柄，下载时先写 `.part` 并关闭流后再原子重命名。
+   - 审计公开图谱时改用 `h5py` + `anndata.io.read_elem` 仅从磁盘加载 `/obs` 和 `/var`（绕开 `backed="r"` 对大型 `/layers/*` 的全量预读），并分块流式扫描 CSR/CSC 矩阵的 `indptr`/`indices`/`data`，将峰值内存控制在 ~1–1.5 GB 以内。
+2. **文件句柄与下载原子性安全**：所有 `h5py.File` 访问均通过 `with` 上下文立即关闭句柄，下载时先写 `.part` 并关闭流后再原子重命名。
 3. **代码原创性**：未抄袭 `theislab/neural_organoid_atlas`，全部逻辑依据论文 Methods 第一小节原文独立实现。
