@@ -833,8 +833,14 @@ def extract_hvg_and_lognorm_streaming(
 
             del c_indptr, c_indices, c_data, chunk_csr, sub_hvg, lognorm_data, counts_data, scale_nz
 
-        x_grp.create_dataset("indptr", data=x_indptr_full[0], dtype=np.int64)
-        c_grp.create_dataset("indptr", data=c_indptr_full[0], dtype=np.int64)
+        # 统一 CSR indptr 与 indices 的整数位宽：当 nnz 与形状维度均在 int32 范围内时写入 int32，
+        # 避免后续 sklearn Cython 例程 (如 csr_mean_variance_axis0) 因 indptr(int64) 与 indices(int32)
+        # 类型不一致触发 ValueError: Buffer dtype mismatch，同时可为 177 万细胞矩阵节省一半 indptr 内存。
+        i32_max = int(np.iinfo(np.int32).max)
+        x_indptr_dtype = np.int32 if (nnz_offset_x < i32_max and max(n_out_cells, n_hvg) < i32_max) else np.int64
+        c_indptr_dtype = np.int32 if (nnz_offset_c < i32_max and max(n_out_cells, n_hvg) < i32_max) else np.int64
+        x_grp.create_dataset("indptr", data=x_indptr_full[0].astype(x_indptr_dtype, copy=False), dtype=x_indptr_dtype)
+        c_grp.create_dataset("indptr", data=c_indptr_full[0].astype(c_indptr_dtype, copy=False), dtype=c_indptr_dtype)
 
         # 抽样核验重新计算的 log1p(CPM) 与原始存储 /X 是否精确一致
         lognorm_check: dict[str, Any] = {"verified": False}
@@ -979,6 +985,17 @@ def run_pca_knn_umap_leiden(
         X_csr = read_elem(h5f["X"])
         obs = read_elem(h5f["obs"])
         var = read_elem(h5f["var"])
+
+    # 防御性校验：确保读入的 CSR 矩阵 indices 与 indptr 具有一致的整数 dtype（如同为 int32 或同为 int64），
+    # 防止旧版 h5ad 文件或跨版本 scipy 索引位宽不一致导致 sc.tl.pca -> sklearn csr_mean_variance_axis0 报错。
+    if sp.issparse(X_csr):
+        X_csr = X_csr.tocsr()
+        i32_max = int(np.iinfo(np.int32).max)
+        target_idx_dtype = np.int32 if (X_csr.nnz < i32_max and max(X_csr.shape) < i32_max) else np.int64
+        if X_csr.indices.dtype != target_idx_dtype:
+            X_csr.indices = X_csr.indices.astype(target_idx_dtype, copy=False)
+        if X_csr.indptr.dtype != target_idx_dtype:
+            X_csr.indptr = X_csr.indptr.astype(target_idx_dtype, copy=False)
 
     n_obs = len(obs)
     adata_pca = ad.AnnData(
