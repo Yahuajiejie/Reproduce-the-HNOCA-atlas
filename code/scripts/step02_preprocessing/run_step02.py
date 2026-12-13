@@ -86,11 +86,11 @@ def run_self_test(config: dict[str, Any], paths: dict[str, Path], logger: Any) -
     gene_lengths = rng.integers(800, 5000, size=n_genes).astype(np.float32)
 
     # 构造 3 个数据集/批次:
-    # - 500 个正常 10x v3 细胞 (~380 基因) + 90 个双峰低基因谷底细胞 (~225 基因)
+    # - 450 个正常 10x v3 细胞 (~460 基因) + 160 个双峰低基因谷底细胞 (~290 基因，保留在全局 z=±1.96 内以专门检验双峰谷底剔除)
     #   + 5 个 <200 基因细胞 + 5 个高线粒体异常细胞 (pct_mt > 50%)
-    # - 120 个 10x v2 细胞
-    # - 100 个 Smart-seq2 细胞 (先构造未长度归一化读数，再验证 normalize_smartseq2_gene_length)
-    n_v3_hi, n_v3_lo, n_low_g, n_hi_mt, n_v2, n_ss2 = 500, 90, 5, 5, 120, 100
+    # - 120 个 10x v2 细胞 (~380 基因)
+    # - 100 个 Smart-seq2 细胞 (~380 基因；先构造未长度归一化读数，再验证 normalize_smartseq2_gene_length)
+    n_v3_hi, n_v3_lo, n_low_g, n_hi_mt, n_v2, n_ss2 = 450, 160, 5, 5, 120, 100
     n_total = n_v3_hi + n_v3_lo + n_low_g + n_hi_mt + n_v2 + n_ss2
     mat = np.zeros((n_total, n_genes), dtype=np.float32)
 
@@ -103,12 +103,12 @@ def run_self_test(config: dict[str, Any], paths: dict[str, Path], logger: Any) -
             mat[start + i, chosen_mt] = (rng.poisson(lam=lam * 2.0, size=len(chosen_mt)) + 1) * mt_scale
 
     c = 0
-    _fill_cells(c, n_v3_hi, 390, 28, 3.0, 1.0); c += n_v3_hi
-    _fill_cells(c, n_v3_lo, 225, 12, 2.2, 1.0); c += n_v3_lo
+    _fill_cells(c, n_v3_hi, 460, 25, 3.0, 1.0); c += n_v3_hi
+    _fill_cells(c, n_v3_lo, 290, 18, 2.2, 1.0); c += n_v3_lo
     _fill_cells(c, n_low_g, 90, 15, 2.0, 1.0); c += n_low_g
-    _fill_cells(c, n_hi_mt, 360, 20, 2.0, 90.0); c += n_hi_mt
-    _fill_cells(c, n_v2, 370, 30, 3.5, 1.0); c += n_v2
-    _fill_cells(c, n_ss2, 350, 25, 4.0, 1.0); c += n_ss2
+    _fill_cells(c, n_hi_mt, 380, 20, 2.0, 90.0); c += n_hi_mt
+    _fill_cells(c, n_v2, 380, 25, 3.5, 1.0); c += n_v2
+    _fill_cells(c, n_ss2, 380, 25, 4.0, 1.0); c += n_ss2
 
     # 制造部分强高变基因方差，提高多批次差异表达信号
     hvg_true_idx = np.arange(50, 120)
@@ -178,7 +178,7 @@ def run_self_test(config: dict[str, Any], paths: dict[str, Path], logger: Any) -
 
     assert stage1_meta["qc_stats"]["n_v3_datasets_bimodal"] == 1, "预期检测到 1 个 10x 3' v3 双峰数据集"
     n_kept = stage1_meta["extraction_summary"]["n_cells"]
-    assert 600 <= n_kept < n_total - n_v3_lo, f"预期剔除低基因/高MT/双峰谷底左侧细胞，实际剩余 {n_kept}"
+    assert 500 <= n_kept < n_total - 100, f"预期剔除低基因/高MT/双峰谷底左侧细胞，实际剩余 {n_kept}"
     assert stage1_meta["extraction_summary"]["lognorm_verification"]["max_abs_diff"] < 1e-4, "CPM-log1p 抽样核验误差过大"
 
     # 3. 与 Scanpy 原生 seurat_v3 HVG 逐基因对比

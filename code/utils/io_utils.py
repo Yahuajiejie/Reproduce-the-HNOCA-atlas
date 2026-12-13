@@ -92,7 +92,14 @@ def resolve_project_paths(
         target = p if p.is_absolute() else (root / p)
         target = target.resolve()
         if create_dirs:
-            target.mkdir(parents=True, exist_ok=True)
+            # 区分目录项与文件路径项（如 input_h5ad / hvg_output_h5ad）：
+            # 仅对目录执行 mkdir，文件路径则只创建其父目录，避免 FileExistsError。
+            is_dir_key = str(key).endswith("_dir")
+            has_file_suffix = bool(target.suffix)
+            if is_dir_key or (not has_file_suffix and not target.is_file()):
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
         resolved[key] = target
 
     return resolved
