@@ -104,3 +104,6 @@ _build/
 *.npy
 *.npz
 
+# ===== 本项目的中转站文件夹 =====
+
+transit-station/

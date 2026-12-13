@@ -18,7 +18,7 @@ code/
 ├── config/                       # 各步骤 YAML 参数与规则配置
 │   ├── README.md
 │   └── step01_curation.yaml
-├── envs/                         # Windows (RTX 5090) Conda/pip 环境依赖清单
+├── envs/                         # WSL / Ubuntu (RTX 5090) Conda/pip 环境依赖清单
 │   ├── README.md
 │   └── requirements_step01.txt
 ├── data/                         # 数据下载、参考基因解析、元数据整理与矩阵流式处理
@@ -37,14 +37,14 @@ code/
     └── step01_metadata_curation/
         ├── README.md
         ├── run_step01.py
-        └── run_step01.ps1
+        └── run_step01.sh
 ```
 
 ---
 
 ## 开发与复现规范
 
-1. **目标运行环境**：所有计算与数据下载均面向 **Windows + NVIDIA RTX 5090** 环境设计；脚本使用 `pathlib.Path`、UTF-8 I/O 及流式 HDF5 读取，避免大矩阵内存溢出或文件锁冲突。
+1. **目标运行环境**：所有计算与数据下载均面向 **WSL / Ubuntu + NVIDIA RTX 5090** 环境设计；脚本使用 `pathlib.Path`、UTF-8 I/O 及流式 HDF5 读取，避免大矩阵内存溢出或文件句柄残留。建议将大型 `.h5ad` 数据存放在 WSL2 原生 Linux 文件系统（如 `~/projects/...`）下而非 `/mnt/c/...` 跨系统挂载目录，以获得最佳 HDF5 吞吐性能。
 2. **分小节渐进复现**：严格依照原文 *Methods* 小节逐节实现、逐节核验并与原文图表定量比较。
 3. **文档与可追溯性**：每个子目录均配备 `README.md`，所有核心函数均附带中文注释与论文 Methods 对应引用，方便课程助教检查代码结构与生物信息学逻辑。
 4. **代码原创性**：除合规调用公开科学计算库及作者发布的标准工具包（后续步骤如 `snapseed` / `HNOCA-tools`）外，全部数据处理与分析流程均依据论文算法描述独立编写实现。

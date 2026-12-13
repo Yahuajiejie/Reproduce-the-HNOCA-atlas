@@ -213,7 +213,7 @@ curation_rules:
 
 # 流式审计与绘图参数
 audit:
-  # 流式读取大矩阵时每次处理的行数（50,000 行约占数十 MB 内存，适配 Windows 常规内存）
+  # 流式读取大矩阵时每次处理的行数（50,000 行约占数十 MB 内存，适配 WSL / Ubuntu 常规内存限制）
   chunk_size: 50000
   random_seed: 42
   # 文献 Methods Section 6 使用的培养时间分箱，用于探索性分布对照

@@ -12,5 +12,5 @@
 
 ## 工程设计要点
 
-- **Windows 兼容**：所有文本 I/O 与 Logger 强制 `encoding="utf-8"`，并在 PowerShell 运行时自动尝试配置 `sys.stdout` 为 UTF-8，避免中文日志及报告保存乱码。
-- **无图形界面依赖**：`plotting_step01.py` 强制使用 Matplotlib `Agg` 后端，适合在 Windows 终端或后台批处理脚本中稳定出图。
+- **UTF-8 全链路保障**：所有文本 I/O 与 Logger 强制 `encoding="utf-8"`，并在初始化阶段尝试配置 `sys.stdout` 为 UTF-8，确保 WSL / Ubuntu 终端下中文日志与报告无乱码。
+- **无图形界面依赖**：`plotting_step01.py` 强制使用 Matplotlib `Agg` 后端并优先配置 Linux / Ubuntu 常见字体，适合在无头终端或后台批处理脚本中稳定出图。

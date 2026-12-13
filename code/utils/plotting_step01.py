@@ -20,7 +20,7 @@ from pathlib import Path
 
 import matplotlib
 
-# 在导入 pyplot 前强制设置为无窗口 Agg 后端，确保 Windows 命令行批处理稳定运行
+# 在导入 pyplot 前强制设置为无窗口 Agg 后端，确保 Linux / WSL 无头终端稳定出图
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
@@ -30,11 +30,18 @@ import seaborn as sns
 
 
 def _configure_plot_style() -> None:
-    """设置简洁科研级绘图风格，兼容 Windows 中英文显示。"""
+    """设置简洁科研级绘图风格，优先使用 Linux / Ubuntu 常见无衬线字体。"""
     sns.set_style("whitegrid")
     plt.rcParams.update(
         {
-            "font.sans-serif": ["Arial", "DejaVu Sans", "Microsoft YaHei", "SimHei"],
+            "font.sans-serif": [
+                "DejaVu Sans",
+                "Liberation Sans",
+                "Noto Sans CJK SC",
+                "WenQuanYi Micro Hei",
+                "Arial",
+                "sans-serif",
+            ],
             "axes.unicode_minus": False,
             "axes.edgecolor": "#333333",
             "axes.linewidth": 0.8,

@@ -3,8 +3,8 @@
 ===========================================
 
 设计原则：
-1. 全程使用 `pathlib.Path` 自动处理 Windows (`\\`) 与 POSIX (`/`) 路径分隔符。
-2. 所有文本读写显式指定 `encoding="utf-8"`，避免 Windows 默认 GBK 编码导致的中文报错。
+1. 全程使用 `pathlib.Path` 自动处理 POSIX (`/`) 及跨平台路径分隔符。
+2. 所有文本读写显式指定 `encoding="utf-8"`，确保 WSL / Ubuntu 与跨平台环境中文日志及报告无乱码。
 3. 以本文件位置自动反推项目根目录（`GenomeAnalysis/`），不依赖外部硬编码绝对路径。
 """
 
@@ -135,7 +135,7 @@ def setup_logger(
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
-    # Windows PowerShell 下确保 stdout 使用 UTF-8 而不因中文抛出 UnicodeEncodeError
+    # 确保 stdout 使用 UTF-8 编码输出日志
     if hasattr(sys.stdout, "reconfigure"):
         try:
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")

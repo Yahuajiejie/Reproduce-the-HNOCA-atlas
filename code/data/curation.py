@@ -5,7 +5,7 @@ Step 1 元数据整理、子集过滤与特征空间统一模块 (`curation.py`)
 严格对应论文 He et al. (Nature, 2024) Methods Section 1:
 "Metadata curation and harmonization of human neural organoid scRNA-seq datasets"
 
-设计双模式工作流（均针对 Windows 低内存安全与助教核查可读性优化）：
+设计双模式工作流（均针对 WSL / Ubuntu 低内存安全与助教核查可读性优化）：
 1. **Part A — 原始多数据集整合流 (`harmonize_raw_datasets`)**：
    - 元数据映射至 sfaira 标准结构并规范化 `organoid_age_days`；
    - 执行文献所述的 6 类非适用子集过滤（患病/突变、融合类器官、原代胎儿脑、激素处理、神经诱导前样本、SHARE-seq）；
@@ -13,7 +13,7 @@ Step 1 元数据整理、子集过滤与特征空间统一模块 (`curation.py`)
      对缺失基因执行零计数填充（绝不稠密化），最后拼接形成单个 `AnnData` 对象。
 2. **Part B — 公开整合图谱流式核验流 (`audit_and_harmonize_zenodo_h5ad`)**：
    - 使用 `h5py` 只读探测 `.h5ad` 的 `X` / `layers` / `raw` 结构与数值分布（原始计数 vs 对数归一化）；
-   - 使用 `anndata.read_h5ad(..., backed="r")` 仅提取 `obs` 与 `var` 表并立即关闭句柄，防止 Windows 文件锁定；
+   - 使用 `anndata.read_h5ad(..., backed="r")` 仅提取 `obs` 与 `var` 表并立即关闭句柄，确保 HDF5 资源干净释放；
    - 按分块流式扫描大型稀疏矩阵 (`csr_matrix` / `csc_matrix`)，精确统计各数据集的基因报告率（对照论文 50% of 36,842 genes）；
    - 核验 6 类排除规则是否确已在发布版中剔除干净；
    - 产出 `metadata_harmonized.parquet`、样本/数据集汇总表、`step01_audit_report.md` 及 Fig. 1b 复现图。
@@ -901,7 +901,7 @@ def audit_and_harmonize_zenodo_h5ad(
         obs = adata_backed.obs.copy()
         var = adata_backed.var.copy()
     finally:
-        # 显式关闭底层 HDF5 文件句柄，避免 Windows 文件锁冲突
+        # 显式关闭底层 HDF5 文件句柄，干净释放系统文件描述符
         if getattr(adata_backed, "file", None) is not None:
             adata_backed.file.close()
 

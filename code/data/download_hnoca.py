@@ -8,7 +8,7 @@ Zenodo HNOCA 图谱与 Ensembl 参考注释下载工具 (`download_hnoca.py`)
 3. 自动从 Ensembl FTP 下载 `Homo_sapiens.GRCh38.104.gtf.gz` 注释文件。
 
 设计要点：
-- 先写入 `.part` 临时文件，下载并校验完成后显式关闭文件句柄再原子替换，避免 Windows 文件锁或中断损坏。
+- 先写入 `.part` 临时文件，下载并校验完成后显式关闭文件句柄再原子替换，避免中断损坏或文件句柄残留。
 """
 
 from __future__ import annotations
@@ -61,8 +61,8 @@ def fetch_zenodo_manifest(
     except requests.RequestException as exc:
         raise RuntimeError(
             f"无法连接 Zenodo API ({url}): {exc}\n"
-            f"提示：如果在国内网络环境下访问超时，请在 Windows 终端检查代理环境变量 "
-            f"`HTTP_PROXY` / `HTTPS_PROXY`，或通过浏览器访问 "
+            f"提示：如果在国内网络环境下访问超时，请在 WSL / Ubuntu 终端检查代理环境变量 "
+            f"`http_proxy` / `https_proxy` / `HTTP_PROXY` / `HTTPS_PROXY`，或通过浏览器访问 "
             f"https://zenodo.org/records/{record_id} 手动下载后放入 `data/raw/`。"
         ) from exc
 
@@ -267,7 +267,7 @@ def download_file_resumable(
                             fh.write(chunk)
                             pbar.update(len(chunk))
 
-            # 注意：上述 with 块已结束，Windows 文件句柄已完全释放
+            # 注意：上述 with 块已结束，写文件句柄已完全刷盘并释放
             if expected_md5:
                 if logger:
                     logger.info("下载完成，正在校验 MD5: %s", dest.name)

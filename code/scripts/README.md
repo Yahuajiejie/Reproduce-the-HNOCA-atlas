@@ -1,6 +1,6 @@
 # `code/scripts/` 分步执行脚本目录说明
 
-本目录按论文 *Methods* 小节顺序组织可执行流水线，每一步独占一个子目录，包含 Python 主脚本、Windows PowerShell 封装脚本及该步的独立 `README.md`。
+本目录按论文 *Methods* 小节顺序组织可执行流水线，每一步独占一个子目录，包含 Python 主脚本、Linux Bash (`.sh`) 封装脚本及该步的独立 `README.md`。
 
 ## 复现步骤总览
 
