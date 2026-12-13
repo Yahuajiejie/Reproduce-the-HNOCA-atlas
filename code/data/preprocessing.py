@@ -762,6 +762,8 @@ def extract_hvg_and_lognorm_streaming(
         # 建立 /X 与 /layers/counts_lengthnorm 可扩展 CSR 组
         x_grp = dst_f.create_group("X")
         layers_grp = dst_f.create_group("layers")
+        layers_grp.attrs["encoding-type"] = "dict"
+        layers_grp.attrs["encoding-version"] = "0.1.0"
         c_grp = layers_grp.create_group("counts_lengthnorm")
         for g in (x_grp, c_grp):
             g.attrs["encoding-type"] = "csr_matrix"
@@ -929,13 +931,18 @@ def _update_h5ad_embeddings_and_clusters(
     with h5py.File(hvg_h5ad_path, "r+") as h5f:
         obs_cur = read_elem(h5f["obs"])
         for col in obs_updates.columns:
-            obs_cur[col] = pd.Categorical(obs_updates[col].astype(str))
+            obs_cur[col] = pd.Categorical(obs_updates[col].astype(str).to_numpy())
         if obs_cur.index.name in obs_cur.columns:
             obs_cur.index.name = None
         del h5f["obs"]
         write_elem(h5f, "obs", obs_cur)
 
-        obsm_grp = h5f["obsm"] if "obsm" in h5f else h5f.create_group("obsm")
+        if "obsm" in h5f:
+            obsm_grp = h5f["obsm"]
+        else:
+            obsm_grp = h5f.create_group("obsm")
+            obsm_grp.attrs["encoding-type"] = "dict"
+            obsm_grp.attrs["encoding-version"] = "0.1.0"
         for key, arr in [("X_pca", X_pca), ("X_umap_unintegrated", umap_coords)]:
             if key in obsm_grp:
                 del obsm_grp[key]
@@ -1007,7 +1014,7 @@ def run_pca_knn_umap_leiden(
     if logger:
         logger.info("正在计算 %d 维稀疏 PCA (svd_solver=%s)...", n_pcs_eff, pca_solver)
     sc.tl.pca(adata_pca, n_comps=n_pcs_eff, svd_solver=pca_solver, zero_center=True, random_state=seed)
-    X_pca = np.asarray(adata_pca.obsm["X_pca"], dtype=np.float32)
+    X_pca = np.ascontiguousarray(adata_pca.obsm["X_pca"], dtype=np.float32)
     pca_var_ratio = np.asarray(adata_pca.uns["pca"]["variance_ratio"], dtype=np.float64)
 
     pca_df = pd.DataFrame(
@@ -1087,7 +1094,7 @@ def run_pca_knn_umap_leiden(
                 **leiden_kwargs,
             )
 
-    umap_coords = np.asarray(adata_emb.obsm["X_umap"], dtype=np.float32)
+    umap_coords = np.ascontiguousarray(adata_emb.obsm["X_umap"], dtype=np.float32)
     obs_updates = pd.DataFrame(
         {"leiden_unintegrated_res1": adata_emb.obs["leiden_unintegrated_res1"].astype(str).to_numpy()},
         index=obs.index,
@@ -1119,7 +1126,7 @@ def run_pca_knn_umap_leiden(
 
     # 绘制 Extended Data Fig. 1a（非整合基线 UMAP 四联图）
     obs_for_plot = obs.copy()
-    obs_for_plot["leiden_unintegrated_res1"] = obs_updates["leiden_unintegrated_res1"]
+    obs_for_plot["leiden_unintegrated_res1"] = obs_updates["leiden_unintegrated_res1"].to_numpy()
     panel_specs = [
         (cols.get("annot_level_2", "annot_level_2"), "Cell Type (annot_level_2)"),
         (cols.get("publication", "publication"), "Publication (Batch Effect)"),

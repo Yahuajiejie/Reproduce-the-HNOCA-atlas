@@ -252,7 +252,12 @@ def plot_step02_hvg_and_pca(
     ax_hvg.set_title(title_a, fontweight="bold")
     ax_hvg.set_xlabel("log10(Mean raw counts + 1e-6)")
     ax_hvg.set_ylabel("Mean standardized variance")
-    ax_hvg.set_ylim(bottom=0, top=min(float(sub["variances_norm"].quantile(0.999)) * 1.15, float(sub["variances_norm"].max()) * 1.05))
+    if not sub.empty:
+        y_top = max(
+            min(float(sub["variances_norm"].quantile(0.999)) * 1.15, float(sub["variances_norm"].max()) * 1.05),
+            1.0,
+        )
+        ax_hvg.set_ylim(bottom=0, top=y_top)
     ax_hvg.legend(fontsize=8.5, frameon=True, loc="upper right")
 
     # Panel B: Per-dataset HVG coverage vs 72% benchmark
@@ -354,7 +359,8 @@ def plot_step02_unintegrated_umap(
         else:
             palette = sns.color_palette("husl", n_colors=n_cats)
         cat_to_idx = {c: i for i, c in enumerate(cats)}
-        codes = ser.map(cat_to_idx).to_numpy(dtype=np.int32)
+        # 对 177 万细胞使用向量化 pd.Categorical.codes，比 Series.map(dict) 显著更快且更省内存
+        codes = np.asarray(pd.Categorical(ser, categories=cats).codes, dtype=np.int32)
         palette_arr = np.asarray(palette, dtype=np.float32)
         point_colors = palette_arr[codes]
 

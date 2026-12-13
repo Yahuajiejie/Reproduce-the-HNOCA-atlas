@@ -7,7 +7,9 @@
 scanpy>=1.10.0
 scikit-misc>=0.3.1
 scikit-learn>=1.4.0
-pynndescent>=0.5.12
-umap-learn>=0.5.6
+# 避开 pynndescent>=0.7.0 返回 scipy csr_array 导致 scanpy._ind_dist_shortcut 调用 .getnnz(axis=1) 报错
+pynndescent>=0.5.12,<0.7.0
+# 避开 umap-learn==0.6.0 的上游回归缺陷 (lmcinnes/umap#1335: 非连续 knn_dists 触发 Numba TypingError)
+umap-learn>=0.5.6,<0.6.0
 igraph>=0.11.4
 leidenalg>=0.10.2
