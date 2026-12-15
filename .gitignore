@@ -1,17 +1,20 @@
-# ===== Python =====
+
+# ============================================================
+# Python
+# ============================================================
+
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+*$py.class
 .Python
+
+# Build / packaging
 build/
-develop-eggs/
 dist/
+develop-eggs/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
 parts/
 sdist/
 var/
@@ -19,57 +22,105 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+
+# Virtual environments
 .env
 .venv/
 venv/
 env/
 ENV/
 .pipenv/
+
+# Package manager
 Pipfile.lock
 .poetry/
 poetry.lock
 
-# ===== Jupyter Notebook =====
+
+# ============================================================
+# Jupyter Notebook
+# ============================================================
+
 .ipynb_checkpoints/
-*/.ipynb_checkpoints/
 nbconvert_execute*.ipynb
 
-# ===== R =====
-.Rproj.user
+
+# ============================================================
+# R
+# ============================================================
+
+.Rproj.user/
 .Rhistory
 .RData
 .Ruserdata
 
-# ===== 生信常用临时文件 =====
-*.sam
-*.bam
-*.bai
+
+# ============================================================
+# Bioinformatics data
+# ============================================================
+
+# Sequencing data
 *.fastq
 *.fq
 *.fastq.gz
 *.fq.gz
+
+# Alignment data
+*.sam
+*.bam
+*.bai
+*.cram
+*.crai
+
+# Variant data
 *.vcf
 *.vcf.gz
 *.csi
 *.tbi
+
+# Reference sequences
 *.fasta
 *.fa
 *.fna
+
+# Genome annotation / intervals
 *.gtf
 *.gff
+*.gff3
 *.bed
 *.bw
 *.bigWig
+
+# Large scientific data / model artifacts
+*.h5ad
+*.h5
+*.zarr
+*.pkl
+*.pickle
+*.pt
+*.pth
+*.npy
+*.npz
+
+
+# ============================================================
+# Temporary files and logs
+# ============================================================
+
 *.tmp
 *.temp
 *.log
 *.out
 *.err
-*/tmp/
-*/temp/
-*/results/  # 按需删掉这一行，如果你想版本管理结果
 
-# ===== 编辑器 & IDE =====
+tmp/
+temp/
+
+
+# ============================================================
+# Editors and IDEs
+# ============================================================
+
 .idea/
 .vscode/
 *.swp
@@ -78,32 +129,30 @@ nbconvert_execute*.ipynb
 *.sublime-workspace
 *.prj
 
-# ===== 系统文件 =====
+
+# ============================================================
+# Operating system
+# ============================================================
+
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# ===== LaTeX / Markdown 辅助 =====
+
+# ============================================================
+# LaTeX
+# ============================================================
+
 *.aux
-*.log
-*.out
 *.synctex.gz
 *.fls
 *.fdb_latexmk
 _build/
 
-# ===== 其他大型/缓存文件 =====
-*.h5ad
-*.h5
-*.zarr
-*.zarr/
-*.pkl
-*.pickle
-*.pt
-*.pth
-*.npy
-*.npz
 
-# ===== 本项目的中转站文件夹 =====
+# ============================================================
+# Project-specific
+# ============================================================
 
+# Intermediate data transfer directory
 transit-station/
